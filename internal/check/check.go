@@ -78,6 +78,11 @@ type Unit struct {
 	// while these keep their meaning.
 	Refers     []types.Object
 	DotImports []string
+	// BrokenImports are the issues at imports that lead to a package with
+	// syntax errors.
+	BrokenImports []ImportError
+	// broken has what the imported packages pass on, by their ID.
+	broken map[string]unreported
 }
 
 // Import records on u the errors of dep, a package it imports. It comes
@@ -91,6 +96,12 @@ func (u *Unit) Import(dep *Unit) {
 	}
 	if len(dep.Pkg.Built().CgoErrors) > 0 || dep.DepCgoErrors {
 		u.DepCgoErrors = true
+	}
+	if b := dep.unreported(); b.why != "" {
+		if u.broken == nil {
+			u.broken = map[string]unreported{}
+		}
+		u.broken[dep.Pkg.ID] = b
 	}
 }
 
@@ -382,6 +393,7 @@ func typecheck(o Options, u *Unit, lookup func(id string) *types.Package) {
 	}
 	u.addGoReasons(o.Fset)
 	u.placeCgoErrors(o.Fset)
+	u.addBrokenImports(o.Fset)
 	if pkg != nil && (o.Refers == nil || o.Refers(p)) {
 		u.Refers, u.DotImports = referred(pkg, info, u.Files)
 	}
