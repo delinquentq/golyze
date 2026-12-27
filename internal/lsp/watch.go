@@ -94,7 +94,7 @@ func (s *server) watch() {
 
 // watchOutside asks for the changes that the watchers cover outside of the
 // workspace folders, together with those of earlier checks: what a check read can
-// be read again, such as a golyze.yaml that was deleted.
+// be read again, such as a .golyze.yaml that was deleted.
 func (s *server) watchOutside(watchers []watcher) {
 	if !s.watches || !s.relative {
 		return

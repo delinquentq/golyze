@@ -22,7 +22,7 @@ func TestWatchOutsideOfTheWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, text := range map[string]string{
-		"golyze.yaml":      "extends:\n  - ./shared/base.yaml\n  - ./later/base.yaml\n",
+		".golyze.yaml":     "extends:\n  - ./shared/base.yaml\n  - ./later/base.yaml\n",
 		"shared/base.yaml": "rules: {}\n",
 		"shared/.golyze/x": "",
 		"proj/go.work":     "go 1.27\n\nuse (\n\t./app\n\t../ext\n)\n",
@@ -146,6 +146,6 @@ func TestWatchOutsideOfTheWorkspace(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(top, "ext", "sub")); err != nil {
 		t.Fatal(err)
 	}
-	send("workspace/didChangeWatchedFiles", map[string]any{"changes": []any{map[string]any{"uri": uriOf(filepath.Join(top, "golyze.yaml")), "type": 2}}})
+	send("workspace/didChangeWatchedFiles", map[string]any{"changes": []any{map[string]any{"uri": uriOf(filepath.Join(top, ".golyze.yaml")), "type": 2}}})
 	checked()
 }

@@ -12,10 +12,10 @@ import (
 func TestLSPSaysWhichCommentsFixesDelete(t *testing.T) {
 	const src = "package del\n\nimport \"sort\"\n\n// F sorts.\nfunc F(x []int) {\n\tsort.Slice(x, func(i, j int) bool {\n\t\t// ascending: the reader relies on it\n\t\treturn x[i] < x[j]\n\t})\n\tfor i := 0; i /* bound */ < 3; i++ {\n\t\tprintln(i)\n\t}\n\tfor i := 0; i /* two */ < 2; i++ {\n\t\tprintln(i)\n\t}\n\tfor i := 0; i /* one */ < 1; i++ {\n\t\tprintln(i)\n\t}\n}\n"
 	module(t, map[string]string{
-		"go.mod":      goMod,
-		"golyze.yaml": "rules:\n  modernize/slicessort: error\n  modernize/rangeint: error\n  modernize/any: error\n",
-		"del/a.go":    src,
-		"del/b.go":    "package del\n\nfunc G(x interface{}) {}\n",
+		"go.mod":       goMod,
+		".golyze.yaml": "rules:\n  modernize/slicessort: error\n  modernize/rangeint: error\n  modernize/any: error\n",
+		"del/a.go":     src,
+		"del/b.go":     "package del\n\nfunc G(x interface{}) {}\n",
 		// Its fix is left out, which only concerns this file.
 		"c/c.go": "package c\n\nimport \"C\"\n\nvar v interface{}\n",
 	})

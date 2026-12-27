@@ -48,7 +48,7 @@ This works for an analyzer whose findings are all fixed. Until then, one old fin
 | Old violations | Fail the package before its tests run. `disable` turns the analyzer off for a whole package, new code included | Stay in a [baseline](https://golyze.dev/configuration#old-violations), and only new ones fail |
 | Only what a change added | No | `golyze run --new` |
 | Accepting a single finding | No | A [comment](https://golyze.dev/configuration#suppressions) with the reason |
-| Options of an analyzer | Only in its Go code | In `golyze.yaml` |
+| Options of an analyzer | Only in its Go code | In `.golyze.yaml` |
 | Advice, such as simpler code | Not meant for it, since every finding fails | Level `warning` |
 | Where it runs | `go test`, on the packages that you test | `golyze run`, on the whole module, and in [editors](https://golyze.dev/editors) |
 | Checks that a library brings for its users | Yes, the library's own `go.vet` file turns them on | No |
@@ -76,7 +76,7 @@ go install ./cmd/golyze
 
 ## Getting started
 
-In a Go module, [`golyze init`](https://golyze.dev/cli#golyze-init) writes `golyze.yaml` and the instructions that have Claude Code, Codex and other agents run golyze, and records the findings that are there:
+In a Go module, [`golyze init`](https://golyze.dev/cli#golyze-init) writes `.golyze.yaml` and the instructions that have Claude Code, Codex and other agents run golyze, and records the findings that are there:
 
 ```sh
 golyze init
@@ -146,7 +146,7 @@ golyze explain staticcheck/SA4006   # what a rule checks, its options and its le
 
 ## Configuration
 
-golyze reads `golyze.yaml`. Every rule has an ID of the form `linter/check`.
+golyze reads `.golyze.yaml`. Every rule has an ID of the form `linter/check`.
 
 ```yaml
 extends:
@@ -187,7 +187,7 @@ var Analyzers = []*analysis.Analyzer{
 }
 ```
 
-Then turn them on in `golyze.yaml`:
+Then turn them on in `.golyze.yaml`:
 
 ```yaml
 rules:

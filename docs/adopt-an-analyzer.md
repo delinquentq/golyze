@@ -9,7 +9,7 @@ An analyzer can start working while old code still breaks it. This page takes [e
 ```console
 $ golyze rule add github.com/kisielk/errcheck/errcheck
 added errcheck.Analyzer v1.30.0 to .golyze/rules/rules.go
-next: add local/errcheck: shadow under rules in golyze.yaml
+next: add local/errcheck: shadow under rules in .golyze.yaml
 ```
 
 ## Look at what it finds
@@ -27,7 +27,7 @@ api/api.go:13:9: local/errcheck: unchecked error
 
 ## Turn it on
 
-[Set the rule to `error`](configuration.md#turn-on-a-rule-that-old-code-breaks) in `golyze.yaml`, and record the old findings in the [baseline](configuration.md#old-violations), one file for each rule:
+[Set the rule to `error`](configuration.md#turn-on-a-rule-that-old-code-breaks) in `.golyze.yaml`, and record the old findings in the [baseline](configuration.md#old-violations), one file for each rule:
 
 ```console
 $ golyze baseline update
@@ -65,7 +65,7 @@ When the file of a rule is gone, all of the code follows it, except where `golyz
 
 ## Move it to `go test`, or keep it
 
-A rule with nothing left can stay in golyze or move to a `go.vet` file. [`golyze rule held local/errcheck`](cli.md#golyze-rule-held) lists what golyze holds back of it because of comments and `golyze.yaml`, which the file does not know. The Go code of the rule stays the same:
+A rule with nothing left can stay in golyze or move to a `go.vet` file. [`golyze rule held local/errcheck`](cli.md#golyze-rule-held) lists what golyze holds back of it because of comments and `.golyze.yaml`, which the file does not know. The Go code of the rule stays the same:
 
 ```text
 // go.vet

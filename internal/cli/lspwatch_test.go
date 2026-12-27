@@ -11,7 +11,7 @@ import (
 func TestLSPEventsOfDirectories(t *testing.T) {
 	module(t, map[string]string{
 		"go.mod":       "module example.com/m\n\ngo 1.27\n",
-		"golyze.yaml":  "rules:\n  modernize/any: warning\n",
+		".golyze.yaml": "rules:\n  modernize/any: warning\n",
 		"main.go":      "package main\n\nfunc main() {}\n",
 		"greet/g.go":   "package greet\n\nvar V interface{}\n",
 		"util/u.go":    "package util\n\nvar V interface{}\n",

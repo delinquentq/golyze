@@ -49,7 +49,7 @@ func startFixServer(t *testing.T, deleted ...string) *fixServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, text := range map[string]string{"go.mod": "module m\n", "golyze.yaml": "rules: {}\n", "a.go": fileA, "b.go": fileB} {
+	for name, text := range map[string]string{"go.mod": "module m\n", ".golyze.yaml": "rules: {}\n", "a.go": fileA, "b.go": fileB} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
