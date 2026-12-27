@@ -255,10 +255,9 @@ func deepAPI(own cache.Key, foreign []*types.TypeName, oh *objectHasher) cache.K
 	return h.Sum()
 }
 
-// pkgsByPath indexes the packages p depends on, directly or not, by path:
+// addPkgsByPath adds to out the packages p depends on, directly or not, by path:
 // the package a type of p's dependencies names is among them.
-func pkgsByPath(p *load.Package) map[string]*load.Package {
-	out := map[string]*load.Package{}
+func addPkgsByPath(out map[string]*load.Package, p *load.Package) {
 	var walk func(q *load.Package)
 	walk = func(q *load.Package) {
 		for _, d := range deps(q) {
@@ -269,7 +268,6 @@ func pkgsByPath(p *load.Package) map[string]*load.Package {
 		}
 	}
 	walk(p)
-	return out
 }
 
 // fileStamp records a file as last seen, so an unchanged file is not read
@@ -546,8 +544,7 @@ func (f *frozenAPIs) compute(p *load.Package) frozenKey {
 	default:
 		return frozenKey{}
 	}
-	ds := deps(p)
-	slices.SortFunc(ds, func(a, b *load.Package) int { return strings.Compare(a.ID, b.ID) })
+	ds := slices.SortedFunc(slices.Values(deps(p)), func(a, b *load.Package) int { return strings.Compare(a.ID, b.ID) })
 	h := cache.NewHasher("frozen").Key(base)
 	for _, d := range ds {
 		k := f.visit(d)
@@ -695,7 +692,11 @@ func skipUnreferenced(g *load.Graph, order []*load.Package, state map[*load.Pack
 	}
 }
 
+// deps returns the packages p imports. The caller must not change the list.
 func deps(p *load.Package) []*load.Package {
+	if !slices.ContainsFunc(p.Imports, (*load.Package).IsTestMain) {
+		return p.Imports
+	}
 	return slices.DeleteFunc(slices.Clone(p.Imports), func(d *load.Package) bool { return d.IsTestMain() })
 }
 
