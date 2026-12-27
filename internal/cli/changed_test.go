@@ -237,8 +237,7 @@ func TestRunChangedDeniesOnlyAddedWarnings(t *testing.T) {
 	wantChanged(t, 1, one, "--deny-warnings")
 }
 
-// Which finding a line shows can differ between the two sides, but not which
-// of its findings are new.
+// The levels do not change which findings of a line are new.
 func TestRunChangedWithOtherLevels(t *testing.T) {
 	changedRepo(t)
 	levels := func(assign, unused string) map[string]string {
@@ -249,9 +248,9 @@ func TestRunChangedWithOtherLevels(t *testing.T) {
 	put(t, levels("error", "warning"))
 	git(t, "add", "-A")
 	git(t, "commit", "-q", "-m", "opens")
-	for _, l := range [][2]string{{"error", "warning"}, {"warning", "error"}, {"error", "shadow"}, {"shadow", "error"}} {
-		put(t, levels(l[0], l[1]))
-		wantChanged(t, 0, "0 new since HEAD (1 existing not shown)\n", "--new=HEAD")
+	for _, l := range []struct{ assign, unused, existing string }{{"error", "warning", "2"}, {"warning", "error", "2"}, {"error", "shadow", "1"}, {"shadow", "error", "1"}} {
+		put(t, levels(l.assign, l.unused))
+		wantChanged(t, 0, "0 new since HEAD ("+l.existing+" existing not shown)\n", "--new=HEAD")
 	}
 
 	// A new error stands on the line of an old warning.
@@ -527,6 +526,18 @@ func wantSinceHead(t *testing.T, code int, want string, args ...string) {
 	if out := message.ReplaceAllString(withoutNote(stdout), "$1 $2"); got != code || out != want {
 		t.Errorf("%v: exit %d, want %d\n%swant\n%sstderr: %s", args, got, code, out, want, stderr)
 	}
+}
+
+// Of a line, every finding that the change added is reported, and every other one
+// counted.
+func TestRunChangedWithSeveralFindingsOnALine(t *testing.T) {
+	ownGit(t)
+	const old = "package m\n\nfunc Old(a bool, b interface{}) bool { return a || a || b == nil }\n"
+	module(t, map[string]string{"go.mod": goMod, ".golyze.yaml": "rules:\n  govet/bools: error\n  modernize/any: error\n", "a.go": old})
+	git(t, "init", "-q")
+	commitAll(t)
+	put(t, map[string]string{"a.go": strings.Replace(old, "b == nil", "b == interface{}(nil)", 1), "b.go": strings.ReplaceAll(old, "Old", "New")})
+	wantSinceHead(t, 1, "a.go:3 modernize/any\nb.go:3 modernize/any\nb.go:3 govet/bools\n3 new since HEAD (2 existing not shown)\n")
 }
 
 // An error in a generated file, as goyacc writes it, is new like any other.
