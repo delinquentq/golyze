@@ -873,7 +873,7 @@ After that, it says what is left to do:
 |---|---|
 | `--own-config` | Also write a `.golyze.yaml` in a module that one in a directory above applies to. The module then has none of the settings of that one. Without the flag, golyze writes nothing there and exits with 2 |
 
-It exits with 2 and writes nothing when there is a `.golyze.yaml` already, and when the code of a module that it is to record does not compile.
+Where a `.golyze.yaml` applies already, it only updates the two skills, when they are as an earlier golyze wrote them. It exits with 2 and writes nothing when they are not, when there is a `golyze.yaml`, `golyze.yml` or `.golyze.yml`, which golyze does not read, and when the code of a module that it is to record does not compile.
 
 ## `golyze baseline`
 

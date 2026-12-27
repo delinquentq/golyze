@@ -85,6 +85,7 @@ func setupBaselineUpdate(fs *flag.FlagSet) runFunc {
 		if err := u.lint(o, since, named); err != nil {
 			return fail(err)
 		}
+		writeMisnamed(inv.stderr, lookup, packageDirs(u.now), relativeTo(dir))
 		if len(u.now.Errors) > 0 {
 			for _, e := range u.now.Errors {
 				printError(inv.stderr, e)
