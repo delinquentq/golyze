@@ -431,6 +431,11 @@ What golyze reports as a `golyze/typecheck` issue depends on the reason:
   - in a target, the import of a program;
   - in a target, the import of an internal package;
   - in a target, a `//go:embed` pattern that matches no file.
+- **Only the compiler or `go test` refuses it,** in a target. golyze then still analyzes the package:
+  - a `//go:embed` directive without the import of `embed`, or on something that it cannot fill;
+  - a wrong `//go:linkname` directive;
+  - a function without a body in a package with only Go files;
+  - a test, benchmark, fuzz test or `TestMain` with a wrong signature, or a second `TestMain` in the external test package.
 
 A use of a missing type in a generated file or a file in `ignores` is reported only when the package has no other, so that the package is not left out silently. Nothing is reported when `ignores` matches all of its files.
 
@@ -718,7 +723,7 @@ golyze: pass: 0 findings in 1 package
 
 A rule's fixes are safe or suggestions as a whole. [Which ones are safe](configuration.md#fixes) is built in, and `.golyze.yaml` can change it.
 
-- **Comments:** a fix can delete a comment along with the code that it replaces. A line on stderr gives each one, so that you can write it again. There is none for a comment that the finding is about, such as an outdated `// +build` line.
+- **Comments:** a fix can delete a comment along with the code that it replaces. A line on stderr gives each one, so that you can write it again. The same goes for the comments of an import that golyze removes because the fixes left it unused. There is none for a comment that the finding is about, such as an outdated `// +build` line.
 - **Advice:** a suggested fix without edits is no fix, and golyze does not print it.
 - **Formatting:** a file that `gofmt` accepts stays so, unless `gofmt` would sort another import under a `//golyze:ignore`. One with `\r\n` at the end of every line counts as accepted when only they are in the way, and keeps them. Other files are not reformatted: a fix that adds or removes blank lines keeps the indentation of the code, but the lines that another fix writes can lack theirs. Added lines end as those around them.
 - **Writing:** each file is replaced as a whole, and only after golyze made sure that it can write all of them and that none changed while it ran. Otherwise it writes none and exits with code 2.
