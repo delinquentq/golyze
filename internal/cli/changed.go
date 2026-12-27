@@ -259,6 +259,9 @@ func runChanged(o engine.Options, since newFlag, listShadow bool) (compared *com
 	if err != nil {
 		return nil, err
 	}
+	if o.Patterns, err = throughLinks(repo, dir, o.Patterns); err != nil {
+		return nil, err
+	}
 	c := &comparison{reference: ref}
 	warn := &warnings{w: o.Warn, reference: c.reference.Name, seen: map[string]bool{}}
 	o.Warn = warn
@@ -476,7 +479,13 @@ func runChanged(o engine.Options, since newFlag, listShadow bool) (compared *com
 	if c.recorded, err = records.grown(repo, c.reference, weaker.moduleBefore, renamed, shown.ModuleDirs, o.Rules); err != nil {
 		return nil, err
 	}
-	edits := sync.OnceValues(func() (*changed.Edits, error) { return repo.Edits(c.reference, diff, text) })
+	edits := sync.OnceValues(func() (*changed.Edits, error) {
+		edits, err := repo.Edits(c.reference, diff, text)
+		if err == nil {
+			edits.Renames = renamed.byModule
+		}
+		return edits, err
+	})
 	if since.base || len(now.OfBaseline.Fewer) > 0 {
 		if c.edits, err = edits(); err != nil {
 			return nil, err
@@ -533,7 +542,7 @@ func runChanged(o engine.Options, since newFlag, listShadow bool) (compared *com
 	places.OldIDs = renamed.byConfig
 	was := moduleBefore(repo, c.reference, findDiff)
 	raised := &raisedGo{repo: repo, diff: diff, now: now, moduleBefore: was}
-	run := changed.Run{Dir: dir, Typed: o.Dir, Files: now.Files, Workspace: module == "" || len(wholeModules) > 1, Diff: findDiff}
+	run := changed.Run{Dir: dir, Typed: o.Dir, Files: now.Files, Headers: now.Headers, Workspace: module == "" || len(wholeModules) > 1, Diff: findDiff}
 	lint := func(without []string) (*findings, *changed.Tree, error) {
 		run.Without = without
 		return lintBefore(then, places, repo, c.reference, run, moved, raised, warn.before)
@@ -651,6 +660,45 @@ func runChanged(o engine.Options, since newFlag, listShadow bool) (compared *com
 		return nil, err
 	}
 	return c, nil
+}
+
+// throughLinks returns the targets of a run in dir, a path without symbolic
+// links, with those that lead to another directory of the repository
+// through a link named by it. The run lints that directory too, and would see
+// the files behind the link as others, which the reference does not have.
+func throughLinks(repo *changed.Repo, dir string, args []string) ([]string, error) {
+	out := slices.Clone(args)
+	for i, arg := range args {
+		at := arg
+		if !filepath.IsAbs(at) {
+			at = filepath.Join(dir, arg)
+		}
+		fi, err := os.Stat(at)
+		if arg == "" || err != nil {
+			continue // not a path
+		}
+		// A file that is a link is in the package beside it.
+		parent, name := at, ""
+		if !fi.IsDir() {
+			parent, name = filepath.Dir(at), filepath.Base(at)
+		}
+		to, err := filepath.EvalSymlinks(parent)
+		if err != nil {
+			return nil, err
+		}
+		was, ok := repo.Rel(parent)
+		now, in := repo.Rel(to)
+		if !ok || !in || was == now {
+			continue
+		}
+		to = filepath.Join(to, name)
+		if rel, err := filepath.Rel(dir, to); err == nil && filepath.IsLocal(rel) {
+			out[i] = "." + string(filepath.Separator) + rel
+		} else {
+			out[i] = to
+		}
+	}
+	return out, nil
 }
 
 // unparsed returns those of the files whose package did not parse. It is asked

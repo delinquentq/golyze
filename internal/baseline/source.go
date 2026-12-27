@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/golyze/golyze/internal/lettercase"
 )
 
 // Source is the Go files of a package's directory, whatever build they are in.
@@ -26,24 +28,37 @@ type SourceFile struct {
 }
 
 // ReadSource parses the Go files of a directory, but for those that go never
-// builds. A directory that is not there has none.
-func ReadSource(dir string) *Source {
+// builds. The directory is a slash-separated name below that of a module. One that
+// is not there has none, also where the file system finds it by another spelling.
+func ReadSource(module, name string) *Source {
+	dir := filepath.Join(module, filepath.FromSlash(name))
 	s := &Source{Dir: dir}
+	if !lettercase.Exact(module, name) {
+		return s
+	}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || filepath.Ext(name) != ".go" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
 			continue
 		}
-		fset := token.NewFileSet()
-		path := filepath.Join(dir, name)
-		f, err := parser.ParseFile(fset, path, nil, parser.ParseComments|parser.SkipObjectResolution)
-		if f == nil {
-			f = &ast.File{Name: ast.NewIdent("_")}
-		}
-		s.Files = append(s.Files, SourceFile{Path: path, Decls: DeclsOf(fset, f, path), Generated: ast.IsGenerated(f), Broken: err != nil})
+		s.Files = append(s.Files, ParseSource(filepath.Join(dir, name), nil))
 	}
 	return s
+}
+
+// ParseSource parses a Go file, with text as its content unless that is nil.
+func ParseSource(path string, text []byte) SourceFile {
+	fset := token.NewFileSet()
+	var src any
+	if text != nil {
+		src = text
+	}
+	f, err := parser.ParseFile(fset, path, src, parser.ParseComments|parser.SkipObjectResolution)
+	if f == nil {
+		f = &ast.File{Name: ast.NewIdent("_")}
+	}
+	return SourceFile{Path: path, Decls: DeclsOf(fset, f, path), Generated: ast.IsGenerated(f), Broken: err != nil}
 }
 
 // Has reports whether the code has the declaration of an entry, or can have it

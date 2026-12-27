@@ -22,6 +22,7 @@ import (
 // somewhere else was not edited.
 type Edits struct {
 	repo *Repo
+	ref  Reference
 	diff *Diff
 	now  map[string][]*unit // by the file in the working tree
 	// touched are the declarations of which the change left something else than it
@@ -35,6 +36,12 @@ type Edits struct {
 	// it was at the reference.
 	had   map[string]map[place]bool
 	names names
+	paths importPaths
+	// records are those of recordBefore, by module.
+	records map[string]baseline.Counts
+	// Renames are the rules that the change renamed, by module. The record from before
+	// it has their old IDs.
+	Renames map[string]baseline.Renames
 }
 
 // place is a declaration in a package directory of the repository, named as in
@@ -61,7 +68,7 @@ type unit struct {
 // Edits compares the declarations of the Go files that the change touched. text
 // returns a file of the reference as it is to be compared; see Match.
 func (r *Repo) Edits(ref Reference, diff *Diff, text func(name string, data []byte) []byte) (*Edits, error) {
-	e := &Edits{repo: r, diff: diff, now: map[string][]*unit{}, touched: map[place]bool{}, was: map[place]place{}, movedFrom: map[place]place{}, had: map[string]map[place]bool{}}
+	e := &Edits{repo: r, ref: ref, diff: diff, now: map[string][]*unit{}, touched: map[place]bool{}, was: map[place]place{}, movedFrom: map[place]place{}, had: map[string]map[place]bool{}}
 	isGo := func(name string) bool { return strings.HasSuffix(name, ".go") }
 	removed := slices.DeleteFunc(diff.Removed(), func(n string) bool { return !isGo(n) })
 	contents, err := r.contents(ref, removed)
@@ -70,9 +77,11 @@ func (r *Repo) Edits(ref Reference, diff *Diff, text func(name string, data []by
 	}
 	var olds, news []*unit
 	imports := map[string]map[string]bool{} // the lines, by the file at the reference
-	for i, name := range removed {
+	packages := map[string]string{}         // the names, by the file at the reference
+	before := func(name string, data []byte) {
 		imports[name], e.had[name] = map[string]bool{}, map[place]bool{}
-		for _, u := range unitsOf(name, name, text(name, contents[i])) {
+		for _, u := range unitsOf(name, name, text(name, data)) {
+			packages[name] = u.pkg
 			if u.imported {
 				imports[name][strings.Join(u.lines, "\n")] = true
 			} else {
@@ -80,6 +89,20 @@ func (r *Repo) Edits(ref Reference, diff *Diff, text func(name string, data []by
 				e.had[name][u.at] = true
 			}
 		}
+	}
+	after := func(name string, data []byte) {
+		old := diff.Old(name)
+		e.now[name] = unitsOf(name, cmp.Or(old, name), lines(data))
+		for _, u := range e.now[name] {
+			if u.imported {
+				u.edited = !imports[old][strings.Join(u.lines, "\n")]
+			} else {
+				news = append(news, u)
+			}
+		}
+	}
+	for i, name := range removed {
+		before(name, contents[i])
 	}
 	for _, name := range diff.Changed() {
 		if !isGo(name) {
@@ -89,14 +112,26 @@ func (r *Repo) Edits(ref Reference, diff *Diff, text func(name string, data []by
 		if err != nil {
 			continue // such as a link to nothing, which has no finding
 		}
-		e.now[name] = unitsOf(name, cmp.Or(diff.Old(name), name), lines(data))
-		for _, u := range e.now[name] {
-			if u.imported {
-				u.edited = !imports[diff.Old(name)][strings.Join(u.lines, "\n")]
-			} else {
-				news = append(news, u)
-			}
+		after(name, data)
+	}
+	linked, err := r.linkedFiles(ref, diff)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range linked {
+		before(l.name, l.before)
+		after(l.name, l.now)
+	}
+	if e.paths, err = r.renamedPaths(ref, diff); err != nil {
+		return nil, err
+	}
+	// A package with another name is known by the new one, as in util.Old.
+	for name, units := range e.now {
+		was := packages[diff.Old(name)]
+		if len(units) == 0 || was == "" || was == "main" || units[0].pkg == "main" {
+			continue
 		}
+		e.names.add(strings.TrimSuffix(was, "_test"), strings.TrimSuffix(units[0].pkg, "_test"))
 	}
 	e.pair(olds, news)
 	for name, f := range diff.files {
@@ -431,25 +466,26 @@ func ownName(decl string) []string {
 type names map[string]string
 
 func (n *names) join(was, now *unit) {
-	if *n == nil {
-		*n = names{}
-	}
 	a, b := ownName(was.at.decl), ownName(now.at.decl)
 	if len(a) != len(b) {
 		return // a method that became a function
 	}
-	add := func(a, b string) {
-		if a, b = n.of(a), n.of(b); a != b {
-			(*n)[a] = b
-		}
-	}
 	for i := range a {
 		if a[i] != b[i] {
-			add(a[i], b[i])
+			n.add(a[i], b[i])
 		}
 	}
 	if len(a) == 1 && was.at.dir != now.old.dir {
-		add(was.pkg+"."+a[0], now.pkg+"."+b[0])
+		n.add(was.pkg+"."+a[0], now.pkg+"."+b[0])
+	}
+}
+
+func (n *names) add(a, b string) {
+	if a, b = n.of(a), n.of(b); a != b {
+		if *n == nil {
+			*n = names{}
+		}
+		(*n)[a] = b
 	}
 }
 
@@ -497,12 +533,12 @@ func (e *Edits) Wrote(is report.Issue) bool {
 	if !ok {
 		return false
 	}
-	f := e.diff.files[name]
-	if f == nil {
+	f, units := e.diff.files[name], e.now[name]
+	if f == nil && len(units) == 0 {
 		return false
 	}
 	var beside *unit
-	for _, u := range e.now[name] {
+	for _, u := range units {
 		switch from, to := u.span.From, u.span.To; {
 		case at.Line < from.Line || at.Line == from.Line && at.Column < from.Column:
 		case at.Line < to.Line || at.Line == to.Line && at.Column < to.Column:
@@ -514,7 +550,7 @@ func (e *Edits) Wrote(is report.Issue) bool {
 	if beside != nil {
 		return beside.edited
 	}
-	return f.old == "" || len(f.hunks) > 0
+	return f == nil || f.old == "" || len(f.hunks) > 0
 }
 
 // Touched reports whether the change edited, removed or moved the declaration of an
@@ -529,7 +565,72 @@ func (e *Edits) Touched(module string, entry baseline.Entry) bool {
 		}
 		dir = path.Join(top, entry.Dir)
 	}
-	return e.touched[place{dir, entry.Test, entry.Decl}]
+	if e.touched[place{dir, entry.Test, entry.Decl}] {
+		return true
+	}
+	// A module that moved as a whole has the entries from where it was.
+	from, err := e.repo.ModuleBefore(e.ref, e.diff, module)
+	if err != nil || from == "" {
+		return false
+	}
+	top, _ := e.repo.Rel(from)
+	return e.touched[place{path.Join(top, entry.Dir), entry.Test, entry.Decl}]
+}
+
+// Left returns the number that an entry of the baseline of a module should have,
+// which has recorded violations of which the code has left. In a declaration that
+// the change did not touch it lowers only what the change itself recorded, such as
+// for a function that one commit renamed and the next one removed.
+func (e *Edits) Left(module string, entry baseline.Entry, recorded, left int) int {
+	switch {
+	case left >= recorded:
+		return recorded
+	case e.Touched(module, entry):
+		return left
+	}
+	before, ok := e.records[module]
+	if !ok {
+		before = e.recordBefore(module)
+		if e.records == nil {
+			e.records = map[string]baseline.Counts{}
+		}
+		e.records[module] = before
+	}
+	if before == nil {
+		return recorded
+	}
+	return max(left, min(recorded, before[entry]))
+}
+
+// recordBefore returns the numbers of the baseline that a module had at the
+// reference, or nil when it cannot be read.
+func (e *Edits) recordBefore(module string) baseline.Counts {
+	renames := e.Renames[module]
+	if real, err := filepath.EvalSymlinks(module); err == nil {
+		module = real // see ModuleBefore
+	}
+	from, err := e.repo.ModuleBefore(e.ref, e.diff, module)
+	if err != nil {
+		return nil
+	}
+	from = cmp.Or(from, module)
+	older, err := e.repo.FilesAt(e.ref, filepath.Join(from, ".golyze", "approvals"))
+	if err != nil || len(older) > 0 {
+		return nil
+	}
+	files, err := e.repo.FilesAt(e.ref, baseline.Path(from))
+	if err != nil {
+		return nil
+	}
+	record, err := baseline.At(from, files)
+	if err != nil {
+		return nil
+	}
+	record.Rename(renames)
+	if record.Violations == nil {
+		return baseline.Counts{}
+	}
+	return record.Violations
 }
 
 // MovedFrom returns the entry that one of a module was before its declaration was
@@ -568,3 +669,6 @@ func (e *Edits) text(data []byte) []byte {
 	}
 	return []byte(e.names.in(string(data)))
 }
+
+// oldText is text for a file of the reference.
+func (e *Edits) oldText(data []byte) []byte { return e.text(e.paths.lines(data)) }
