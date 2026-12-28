@@ -160,10 +160,12 @@ func portsNear(this gobuild.Context) []gobuild.Context {
 	return append(same, others...)
 }
 
+// mostTags is the number of tags whose sets tagsFor tries.
+const mostTags = 8
+
 // tagsFor returns all tags of the build that has a file which ctxt leaves out and that
 // differs from it only in the fewest tags more, or nil when tags do not bring it in.
 func tagsFor(ctxt gobuild.Context, name string, src []byte, f *ast.File) []string {
-	const most = 8 // tags whose sets are tried
 	var tags []string
 	for _, line := range constraintLines(f) {
 		x, err := constraint.Parse(line)
@@ -178,9 +180,9 @@ func tagsFor(ctxt gobuild.Context, name string, src []byte, f *ast.File) []strin
 			return true
 		})
 	}
-	tags = tags[:min(len(tags), most)]
+	tags = tags[:min(len(tags), mostTags)]
 	var out []string
-	fewest := most + 1
+	fewest := mostTags + 1
 	for set := uint(1); set < 1<<len(tags); set++ {
 		if bits.OnesCount(set) >= fewest {
 			continue

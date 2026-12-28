@@ -649,6 +649,7 @@ func (u *recordUpdate) write(w io.Writer, dir string, updates []*baseline.Update
 	writeIgnoredRecord(w, dir, written)
 	u.writeResolved(w, rel)
 	u.writeCompared(w)
+	noteLeftOut(u.now.Issues, u.now.Tags, shownFrom(dir), tagsForRun(u.now, shownFrom(dir)))
 	code := unrecorded{u.now}.writeUnrecordable(u.stderr, rel)
 	if code == 0 { // or the errors come first
 		if touched, rest := u.toCheck(others); len(touched)+len(rest) > 0 {
